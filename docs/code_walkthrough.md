@@ -86,7 +86,15 @@ B threshold, and E epsilon values. It reuses frozen input embeddings,
 normalization, skew-tent trajectories, descriptor extraction, shuffled/random
 trajectory controls, and representation metrics. The outputs summarize
 chaos-minus-control deltas across configurations for representation-level
-geometry only.
+geometry only. The script supports `--primary-only` to compute only channels 0
+and 3 with the primary metrics, `--max-configs` for short debugging runs, and
+`--resume` checkpointing via `per_configuration_metrics.json`.
+
+Recommended first meaningful run:
+`conda run -n ChaosProbe python experiments/experiment_003a_dense_qbe_geometry_sensitivity.py --models gpt2 distilgpt2 --primary-only --resume --q-step 0.10 --b-step 0.10 --epsilon-step 0.10`
+
+Recommended full sensitivity run:
+`conda run -n ChaosProbe python experiments/experiment_003a_dense_qbe_geometry_sensitivity.py --models gpt2 distilgpt2 --primary-only --resume --q-step 0.05 --b-step 0.05 --epsilon-step 0.05`
 
 ## 12. Output files
 

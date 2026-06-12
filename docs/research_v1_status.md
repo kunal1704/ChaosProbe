@@ -20,6 +20,8 @@ descriptor constructions when applied to frozen transformer input embeddings?
 - Experiment 003A as a dense Q-B-E geometry sensitivity audit that tests whether
   Experiment 001 geometry effects persist across a parameter grid while keeping
   trajectory length and normalization fixed.
+- Experiment 003A runtime controls: primary-only metric mode, max-config
+  debugging slices, and resume/checkpoint support.
 
 ## What has been tested
 
@@ -59,6 +61,9 @@ claim.
 - Experiment 003A focuses on representation-level metrics only and does not make
   downstream, generation, safety, jailbreak, prompt-injection, or
   robustness-to-attack claims.
+- Recommended Experiment 003A runs are `--primary-only --resume` with 0.10 grid
+  steps for an intermediate pass and 0.05 grid steps for a fuller sensitivity
+  pass.
 - Only input embeddings are analyzed; hidden-state layers are not implemented.
 - The prompt set is small and neutral, designed for a first controlled pass.
 

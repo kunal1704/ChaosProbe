@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -21,10 +22,6 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from chaosprobe.baselines import (
-    random_trajectory_descriptors,
-    shuffled_trajectory_descriptors,
-)
 from chaosprobe.descriptors import channel_view, compute_descriptors
 from chaosprobe.embeddings import get_token_embeddings
 from chaosprobe.metrics import anisotropy, mean_cosine_similarity
@@ -66,6 +63,9 @@ def parse_args() -> argparse.Namespace:
         choices=["global", "token", "dimension"],
     )
     parser.add_argument("--max-prompts", type=int, default=0)
+    parser.add_argument("--max-configs", type=int, default=0)
+    parser.add_argument("--primary-only", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     return parser.parse_args()
@@ -119,6 +119,101 @@ def build_parameter_grid(
     ]
 
 
+def apply_max_configs(
+    grid: list[dict[str, float]],
+    max_configs: int,
+) -> list[dict[str, float]]:
+    """Return the full grid or a deterministic prefix for debugging runs."""
+
+    if max_configs < 0:
+        raise ValueError("max_configs must be greater than or equal to 0")
+    if max_configs == 0:
+        return grid
+    return grid[:max_configs]
+
+
+def selected_channels(primary_only: bool) -> list[int]:
+    """Return descriptor channels needed for the current runtime mode."""
+
+    return PRIMARY_CHANNELS if primary_only else [0, 1, 2, 3]
+
+
+def required_metric_keys(primary_only: bool) -> set[tuple[str, int, str]]:
+    """Build the method/channel/metric keys required for a complete config."""
+
+    return {
+        (method, channel, metric)
+        for method in ["chaos", *CONTROL_BASELINES]
+        for channel in selected_channels(primary_only)
+        for metric in METRICS
+    }
+
+
+def completed_configuration_indices(
+    rows: list[dict[str, Any]],
+    primary_only: bool,
+) -> set[int]:
+    """Return configuration indices that have all required aggregate rows."""
+
+    required = required_metric_keys(primary_only)
+    grouped: dict[int, set[tuple[str, int, str]]] = {}
+    for row in rows:
+        index = int(row["configuration_index"])
+        key = (row["method"], int(row["channel"]), row["metric"])
+        grouped.setdefault(index, set()).add(key)
+    return {index for index, keys in grouped.items() if required.issubset(keys)}
+
+
+def filter_metric_rows_for_run(
+    rows: list[dict[str, Any]],
+    allowed_config_indices: set[int],
+    primary_only: bool,
+) -> list[dict[str, Any]]:
+    """Keep only rows relevant to the current grid and runtime mode."""
+
+    required = required_metric_keys(primary_only)
+    return [
+        row for row in rows
+        if int(row["configuration_index"]) in allowed_config_indices
+        and (row["method"], int(row["channel"]), row["metric"]) in required
+    ]
+
+
+def replace_configuration_rows(
+    existing_rows: list[dict[str, Any]],
+    new_rows: list[dict[str, Any]],
+    configuration_index: int,
+) -> list[dict[str, Any]]:
+    """Replace one configuration's checkpoint rows without duplicating data."""
+
+    merged = [
+        row for row in existing_rows
+        if int(row["configuration_index"]) != int(configuration_index)
+    ]
+    merged.extend(new_rows)
+    return sorted(
+        merged,
+        key=lambda row: (
+            int(row["configuration_index"]),
+            row["method"],
+            int(row["channel"]),
+            row["metric"],
+        ),
+    )
+
+
+def load_per_configuration_metrics(path: Path) -> list[dict[str, Any]]:
+    """Load checkpointed per-configuration metrics if they exist."""
+
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if not isinstance(payload, list):
+        raise ValueError(f"{path} must contain a list of metric rows")
+    return payload
+
+
 def load_prompts(path: Path = PROMPT_PATH) -> list[dict[str, str]]:
     """Load static neutral prompts."""
 
@@ -145,11 +240,12 @@ def select_prompts(
 def metric_values_for_descriptors(
     normalized: np.ndarray,
     descriptors: np.ndarray,
+    primary_only: bool = False,
 ) -> list[dict[str, float | int | str]]:
     """Compute requested metrics for each descriptor channel for one prompt."""
 
     rows = []
-    for channel in range(descriptors.shape[2]):
+    for channel in selected_channels(primary_only):
         descriptor_channel = channel_view(descriptors, channel)
         rows.append(
             {
@@ -201,31 +297,40 @@ def compute_configuration_metrics(
     epsilon: float,
     trajectory_len: int,
     seed: int,
+    primary_only: bool = False,
 ) -> list[dict[str, Any]]:
     """Compute method/channel/metric aggregates for one Q-B-E configuration."""
 
     trajectory = generate_skew_tent_trajectory(q, b, trajectory_len)
+    shuffled_trajectory = trajectory.copy()
+    shuffle_rng = np.random.default_rng(seed)
+    shuffle_rng.shuffle(shuffled_trajectory)
+    random_rng = np.random.default_rng(seed)
+    random_trajectory = random_rng.uniform(0.0, 1.0, size=trajectory_len).astype(np.float64)
+
     prompt_metric_rows = []
     for normalized in normalized_matrices:
         descriptors_by_method = {
             "chaos": compute_descriptors(normalized, trajectory, epsilon, b),
-            "shuffled_trajectory": shuffled_trajectory_descriptors(
+            "shuffled_trajectory": compute_descriptors(
                 normalized,
-                trajectory,
+                shuffled_trajectory,
                 epsilon,
                 b,
-                seed=seed,
             ),
-            "random_trajectory": random_trajectory_descriptors(
+            "random_trajectory": compute_descriptors(
                 normalized,
-                trajectory_len,
+                random_trajectory,
                 epsilon,
                 b,
-                seed=seed,
             ),
         }
         for method, descriptors in descriptors_by_method.items():
-            for metric_row in metric_values_for_descriptors(normalized, descriptors):
+            for metric_row in metric_values_for_descriptors(
+                normalized,
+                descriptors,
+                primary_only=primary_only,
+            ):
                 prompt_metric_rows.append({"method": method, **metric_row})
 
     return aggregate_metric_values(prompt_metric_rows)
@@ -483,12 +588,16 @@ def write_summary_markdown(
         "## Fixed constants",
         f"- trajectory_len: {config['trajectory_len']}",
         f"- normalization: {config['normalization']}",
+        f"- primary_only: {config['primary_only']}",
+        f"- resume: {config['resume']}",
         "",
         "## Dense Q-B-E grid",
         f"- Q values: {config['q_values']}",
         f"- B values: {config['b_values']}",
         f"- E values: {config['epsilon_values']}",
-        f"- total configurations: {config['total_configurations']}",
+        f"- total grid configurations: {config['total_grid_configurations']}",
+        f"- configurations used: {config['configurations_used']}",
+        f"- max_configs: {config['max_configs']}",
         "",
         "## Primary sensitivity table",
         primary_table.strip(),
@@ -541,6 +650,8 @@ def build_config(
     q_values: list[float],
     b_values: list[float],
     epsilon_values: list[float],
+    total_grid_configurations: int,
+    configurations_used: int,
     args: argparse.Namespace,
 ) -> dict[str, Any]:
     """Build JSON-serializable model-level configuration."""
@@ -551,16 +662,34 @@ def build_config(
         "prompt_count": len(prompts),
         "max_prompts": int(max_prompts),
         "prompt_subset": "all" if max_prompts == 0 else "first_n",
+        "primary_only": bool(args.primary_only),
+        "resume": bool(args.resume),
+        "max_configs": int(args.max_configs),
         "q_values": q_values,
         "b_values": b_values,
         "epsilon_values": epsilon_values,
         "trajectory_len": int(args.trajectory_len),
         "normalization": args.normalization,
-        "total_configurations": len(q_values) * len(b_values) * len(epsilon_values),
+        "total_grid_configurations": int(total_grid_configurations),
+        "configurations_used": int(configurations_used),
+        "total_configurations": int(configurations_used),
         "seed": int(args.seed),
         "run_timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "caveat": CAVEAT,
     }
+
+
+def format_duration(seconds: float) -> str:
+    """Format elapsed/remaining seconds for lightweight progress logs."""
+
+    seconds = max(0.0, float(seconds))
+    minutes, remaining_seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}h {minutes}m {remaining_seconds}s"
+    if minutes:
+        return f"{minutes}m {remaining_seconds}s"
+    return f"{remaining_seconds}s"
 
 
 def run_model(
@@ -570,12 +699,15 @@ def run_model(
     q_values: list[float],
     b_values: list[float],
     epsilon_values: list[float],
+    total_grid_configurations: int,
     args: argparse.Namespace,
 ) -> tuple[Path, list[dict[str, Any]], list[dict[str, Any]]]:
     """Run Experiment 003A for one model."""
 
     output_dir = args.output_dir / model
     output_dir.mkdir(parents=True, exist_ok=True)
+    metrics_path = output_dir / "per_configuration_metrics.json"
+    allowed_config_indices = set(range(1, len(grid) + 1))
     print(f"model={model}")
 
     embeddings = get_token_embeddings(
@@ -589,28 +721,6 @@ def run_model(
         for item in embeddings["items"]
     ]
 
-    per_configuration_metrics: list[dict[str, Any]] = []
-    total = len(grid)
-    for index, config in enumerate(grid, start=1):
-        q = config["q"]
-        b = config["b"]
-        epsilon = config["epsilon"]
-        print(f"configuration {index}/{total}: Q={q}, B={b}, E={epsilon}")
-        aggregates = compute_configuration_metrics(
-            normalized_matrices,
-            q,
-            b,
-            epsilon,
-            args.trajectory_len,
-            args.seed,
-        )
-        per_configuration_metrics.extend(
-            add_configuration_metadata(model, index, q, b, epsilon, aggregates)
-        )
-
-    delta_rows = compute_delta_rows(per_configuration_metrics)
-    sensitivity_summary = summarize_sensitivity(delta_rows)
-    best_worst = best_worst_configurations(delta_rows)
     config_payload = build_config(
         model,
         prompts,
@@ -618,11 +728,73 @@ def run_model(
         q_values,
         b_values,
         epsilon_values,
+        total_grid_configurations,
+        len(grid),
         args,
     )
+    write_json(output_dir / "config.json", config_payload)
+
+    per_configuration_metrics: list[dict[str, Any]] = []
+    if args.resume:
+        existing_rows = load_per_configuration_metrics(metrics_path)
+        per_configuration_metrics = filter_metric_rows_for_run(
+            existing_rows,
+            allowed_config_indices,
+            primary_only=args.primary_only,
+        )
+        print(f"resume=true; loaded {len(per_configuration_metrics)} relevant checkpoint rows")
+
+    completed = completed_configuration_indices(
+        per_configuration_metrics,
+        primary_only=args.primary_only,
+    )
+    total = len(grid)
+    run_start = time.perf_counter()
+    computed_count = 0
+    for index, config in enumerate(grid, start=1):
+        q = config["q"]
+        b = config["b"]
+        epsilon = config["epsilon"]
+        if index in completed:
+            print(f"configuration {index}/{total}: Q={q}, B={b}, E={epsilon} already complete; skipping")
+            continue
+
+        aggregates = compute_configuration_metrics(
+            normalized_matrices,
+            q,
+            b,
+            epsilon,
+            args.trajectory_len,
+            args.seed,
+            primary_only=args.primary_only,
+        )
+        new_rows = add_configuration_metadata(model, index, q, b, epsilon, aggregates)
+        per_configuration_metrics = replace_configuration_rows(
+            per_configuration_metrics,
+            new_rows,
+            index,
+        )
+        write_json(metrics_path, per_configuration_metrics)
+
+        computed_count += 1
+        elapsed = time.perf_counter() - run_start
+        remaining = 0.0
+        if computed_count > 0 and index < total:
+            remaining = (elapsed / computed_count) * (total - index)
+        print(
+            (
+                f"configuration {index}/{total}: Q={q}, B={b}, E={epsilon}; "
+                f"elapsed={format_duration(elapsed)}; "
+                f"eta={format_duration(remaining)}"
+            )
+        )
+
+    delta_rows = compute_delta_rows(per_configuration_metrics)
+    sensitivity_summary = summarize_sensitivity(delta_rows)
+    best_worst = best_worst_configurations(delta_rows)
 
     write_json(output_dir / "config.json", config_payload)
-    write_json(output_dir / "per_configuration_metrics.json", per_configuration_metrics)
+    write_json(metrics_path, per_configuration_metrics)
     write_json(output_dir / "sensitivity_summary.json", sensitivity_summary)
     write_json(output_dir / "best_worst_configurations.json", best_worst)
     primary_table_path = output_dir / "primary_sensitivity_table.md"
@@ -659,7 +831,8 @@ def main() -> None:
         args.epsilon_step,
         "epsilon",
     )
-    grid = build_parameter_grid(q_values, b_values, epsilon_values)
+    full_grid = build_parameter_grid(q_values, b_values, epsilon_values)
+    grid = apply_max_configs(full_grid, args.max_configs)
 
     combined_summary: list[dict[str, Any]] = []
     combined_best_worst: list[dict[str, Any]] = []
@@ -672,6 +845,7 @@ def main() -> None:
             q_values,
             b_values,
             epsilon_values,
+            len(full_grid),
             args,
         )
         model_dirs.append(output_dir)

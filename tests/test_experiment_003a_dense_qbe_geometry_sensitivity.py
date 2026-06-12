@@ -1,9 +1,19 @@
+from types import SimpleNamespace
+
+import numpy as np
+
 from experiments.experiment_003a_dense_qbe_geometry_sensitivity import (
     aggregate_metric_values,
+    apply_max_configs,
     best_worst_configurations,
     build_parameter_grid,
+    build_config,
+    completed_configuration_indices,
     compute_delta_rows,
     dense_range,
+    filter_metric_rows_for_run,
+    metric_values_for_descriptors,
+    replace_configuration_rows,
     resolve_grid_values,
     select_primary_sensitivity_rows,
     summarize_sensitivity,
@@ -30,6 +40,102 @@ def test_parameter_grid_returns_expected_count_for_toy_values():
 
     assert len(grid) == 6
     assert grid[0] == {"q": 0.01, "b": 0.01, "epsilon": 0.01}
+
+
+def test_apply_max_configs_returns_deterministic_prefix():
+    grid = build_parameter_grid([0.01, 0.06], [0.01, 0.06], [0.01])
+
+    sliced = apply_max_configs(grid, 2)
+
+    assert sliced == grid[:2]
+
+
+def test_metric_values_primary_only_includes_only_channels_0_and_3():
+    normalized = np.asarray([[0.0, 0.5], [1.0, 0.25]], dtype=np.float64)
+    descriptors = np.zeros((2, 2, 4), dtype=np.float64)
+
+    rows = metric_values_for_descriptors(normalized, descriptors, primary_only=True)
+
+    assert {row["channel"] for row in rows} == {0, 3}
+    assert {row["metric"] for row in rows} == {
+        "anisotropy_channel",
+        "mean_cosine_similarity",
+    }
+
+
+def test_metric_values_full_mode_includes_channels_1_and_2():
+    normalized = np.asarray([[0.0, 0.5], [1.0, 0.25]], dtype=np.float64)
+    descriptors = np.zeros((2, 2, 4), dtype=np.float64)
+
+    rows = metric_values_for_descriptors(normalized, descriptors, primary_only=False)
+
+    assert {row["channel"] for row in rows} == {0, 1, 2, 3}
+
+
+def test_completed_configuration_detection_requires_all_primary_rows():
+    complete_rows = [
+        base_metric_row(method, mean=0.1, channel=channel, metric=metric)
+        for method in ["chaos", "shuffled_trajectory", "random_trajectory"]
+        for channel in [0, 3]
+        for metric in ["anisotropy_channel", "mean_cosine_similarity"]
+    ]
+    incomplete_rows = complete_rows[:-1]
+
+    assert completed_configuration_indices(complete_rows, primary_only=True) == {1}
+    assert completed_configuration_indices(incomplete_rows, primary_only=True) == set()
+
+
+def test_filter_metric_rows_for_primary_run_excludes_channels_1_and_2():
+    rows = [
+        base_metric_row("chaos", mean=0.1, channel=channel)
+        for channel in [0, 1, 2, 3]
+    ]
+
+    filtered = filter_metric_rows_for_run(rows, {1}, primary_only=True)
+
+    assert {row["channel"] for row in filtered} == {0, 3}
+
+
+def test_replace_configuration_rows_does_not_duplicate_checkpoint_rows():
+    existing = [
+        base_metric_row("chaos", mean=0.1, channel=0),
+        base_metric_row("random_trajectory", mean=0.2, channel=0, index=2),
+    ]
+    new_rows = [base_metric_row("chaos", mean=0.9, channel=3)]
+
+    merged = replace_configuration_rows(existing, new_rows, configuration_index=1)
+
+    assert len([row for row in merged if row["configuration_index"] == 1]) == 1
+    assert merged[0]["mean"] == 0.9
+    assert len([row for row in merged if row["configuration_index"] == 2]) == 1
+
+
+def test_build_config_records_max_config_metadata():
+    args = SimpleNamespace(
+        primary_only=True,
+        resume=True,
+        max_configs=2,
+        trajectory_len=1000,
+        normalization="global",
+        seed=42,
+    )
+
+    config = build_config(
+        "gpt2",
+        [{"id": "p1", "text": "hello"}],
+        1,
+        [0.01, 0.51],
+        [0.01],
+        [0.01],
+        total_grid_configurations=4,
+        configurations_used=2,
+        args=args,
+    )
+
+    assert config["max_configs"] == 2
+    assert config["total_grid_configurations"] == 4
+    assert config["configurations_used"] == 2
+    assert config["prompt_subset"] == "first_n"
 
 
 def test_delta_computation_returns_chaos_minus_control():
@@ -112,16 +218,22 @@ def test_best_worst_configuration_selection():
     assert best_worst[0]["worst_configuration"]["configuration_index"] == 2
 
 
-def base_metric_row(method: str, mean: float) -> dict:
+def base_metric_row(
+    method: str,
+    mean: float,
+    channel: int = 0,
+    metric: str = "anisotropy_channel",
+    index: int = 1,
+) -> dict:
     return {
         "model": "gpt2",
-        "configuration_index": 1,
+        "configuration_index": index,
         "q": 0.01,
         "b": 0.01,
         "epsilon": 0.01,
         "method": method,
-        "channel": 0,
-        "metric": "anisotropy_channel",
+        "channel": channel,
+        "metric": metric,
         "mean": mean,
         "std": 0.0,
         "prompt_count": 2,

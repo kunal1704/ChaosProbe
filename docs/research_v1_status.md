@@ -17,6 +17,9 @@ descriptor constructions when applied to frozen transformer input embeddings?
   signed-rank p-values, and paired effect sizes.
 - Benjamini-Hochberg FDR correction for Experiment 001 statistical comparisons.
 - Compact primary-result and top-effect Markdown tables for local review.
+- Experiment 003A as a dense Q-B-E geometry sensitivity audit that tests whether
+  Experiment 001 geometry effects persist across a parameter grid while keeping
+  trajectory length and normalization fixed.
 
 ## What has been tested
 
@@ -53,6 +56,9 @@ claim.
   prompt-injection behavior.
 - The current code does not make generation, downstream, safety, jailbreak, or
   robustness claims.
+- Experiment 003A focuses on representation-level metrics only and does not make
+  downstream, generation, safety, jailbreak, prompt-injection, or
+  robustness-to-attack claims.
 - Only input embeddings are analyzed; hidden-state layers are not implemented.
 - The prompt set is small and neutral, designed for a first controlled pass.
 

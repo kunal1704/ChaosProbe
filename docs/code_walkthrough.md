@@ -78,7 +78,17 @@ p-values, paired Cohen's dz effect sizes, Benjamini-Hochberg FDR-corrected
 q-values, and compact primary-result tables. This is representation-level
 statistics only.
 
-## 11. Output files
+## 11. Experiment 003A dense Q-B-E geometry sensitivity
+
+`experiments/experiment_003a_dense_qbe_geometry_sensitivity.py` audits whether
+ChaosProbe geometry effects persist across a dense grid of Q initial condition,
+B threshold, and E epsilon values. It reuses frozen input embeddings,
+normalization, skew-tent trajectories, descriptor extraction, shuffled/random
+trajectory controls, and representation metrics. The outputs summarize
+chaos-minus-control deltas across configurations for representation-level
+geometry only.
+
+## 12. Output files
 
 Experiment 001 writes per-model outputs under `outputs/experiment_001/<model>/`:
 `config.json`, `sample_tokens.json`, `per_prompt_metrics.json`,
@@ -86,8 +96,11 @@ Experiment 001 writes per-model outputs under `outputs/experiment_001/<model>/`:
 Statistical analysis writes per-model outputs under
 `outputs/experiment_001_stats/<model>/` plus
 `outputs/experiment_001_stats/combined_statistical_comparisons.json`.
+Experiment 003A writes per-model outputs under
+`outputs/experiment_003a_dense_qbe_geometry_sensitivity/<model>/` plus combined
+sensitivity summaries and tables.
 
-## 12. What is not implemented yet
+## 13. What is not implemented yet
 
 ChaosProbe currently does not implement plotting, additional transformer
 families, hidden-state extraction, downstream classifiers, LLM generation, prompt

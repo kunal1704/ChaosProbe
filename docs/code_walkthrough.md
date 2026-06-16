@@ -123,7 +123,18 @@ marginals, shared-regime summaries, configuration diagnostics, Markdown
 summaries, and heatmap-ready CSV files under
 `outputs/experiment_003b_regime_mapping/`.
 
-## 14. What is not implemented yet
+## 14. Experiment 003C focused TTSS confirmation
+
+`experiments/experiment_003c_focused_confirmation.py` is the final focused
+parameter-confirmation experiment. It tests only channel 0 (TTSS), only mean
+cosine similarity, and only the random-trajectory descriptor control. The fixed
+confirmatory grid uses unseen interleaved Q and B values relative to the 003A
+0.10-step grid, with 100 configurations per model. The script has
+preregistered pass/fail criteria for each model and for cross-model agreement.
+Passing leads directly to manuscript preparation; failing ends further
+parameter-grid experimentation. It remains representation-level only.
+
+## 15. What is not implemented yet
 
 ChaosProbe currently does not implement plotting, additional transformer
 families, hidden-state extraction, downstream classifiers, LLM generation, prompt

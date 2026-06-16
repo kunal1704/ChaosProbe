@@ -25,6 +25,9 @@ descriptor constructions when applied to frozen transformer input embeddings?
 - Experiment 003B as a degeneracy audit of Experiment 003A outputs that
   separates all-configuration effects from nondegenerate effects, measures
   cross-model agreement, and identifies shared favorable Q-B-E regions.
+- Experiment 003C as the final focused parameter-confirmation experiment. It
+  tests only TTSS mean cosine similarity against the random-trajectory control
+  on unseen interleaved Q-B-E values with preregistered pass/fail criteria.
 
 ## What has been tested
 
@@ -70,6 +73,8 @@ claim.
 - Experiment 003B remains representation-level only and does not evaluate
   downstream tasks, generation quality, safety, jailbreak behavior,
   prompt-injection behavior, or robustness to attacks.
+- If Experiment 003C passes, the next step is manuscript preparation. If it
+  fails, further parameter-grid experimentation should stop.
 - Only input embeddings are analyzed; hidden-state layers are not implemented.
 - The prompt set is small and neutral, designed for a first controlled pass.
 

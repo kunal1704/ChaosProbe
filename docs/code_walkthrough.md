@@ -96,7 +96,18 @@ Recommended first meaningful run:
 Recommended full sensitivity run:
 `conda run -n ChaosProbe python experiments/experiment_003a_dense_qbe_geometry_sensitivity.py --models gpt2 distilgpt2 --primary-only --resume --q-step 0.05 --b-step 0.05 --epsilon-step 0.05`
 
-## 12. Output files
+## 12. Experiment 003B degeneracy audit and regime mapping
+
+`experiments/analyze_experiment_003b_regime_mapping.py` reads Experiment 003A
+per-configuration metrics and reconstructs chaos-minus-control deltas for the
+primary channels, metrics, and controls. It flags collapsed, boundary, mirrored
+extreme, zero-delta, and extreme-delta cases, then reports effects separately
+for all configurations and nondegenerate configurations. It also measures
+cross-model agreement between GPT-2 and DistilGPT2, summarizes parameter
+marginals over Q/B/epsilon, identifies shared favorable nondegenerate regimes,
+and writes heatmap-ready CSV files. This analysis is representation-level only.
+
+## 13. Output files
 
 Experiment 001 writes per-model outputs under `outputs/experiment_001/<model>/`:
 `config.json`, `sample_tokens.json`, `per_prompt_metrics.json`,
@@ -107,8 +118,12 @@ Statistical analysis writes per-model outputs under
 Experiment 003A writes per-model outputs under
 `outputs/experiment_003a_dense_qbe_geometry_sensitivity/<model>/` plus combined
 sensitivity summaries and tables.
+Experiment 003B writes degeneracy summaries, cross-model agreement, parameter
+marginals, shared-regime summaries, configuration diagnostics, Markdown
+summaries, and heatmap-ready CSV files under
+`outputs/experiment_003b_regime_mapping/`.
 
-## 13. What is not implemented yet
+## 14. What is not implemented yet
 
 ChaosProbe currently does not implement plotting, additional transformer
 families, hidden-state extraction, downstream classifiers, LLM generation, prompt

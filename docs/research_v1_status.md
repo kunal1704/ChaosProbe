@@ -22,6 +22,9 @@ descriptor constructions when applied to frozen transformer input embeddings?
   trajectory length and normalization fixed.
 - Experiment 003A runtime controls: primary-only metric mode, max-config
   debugging slices, and resume/checkpoint support.
+- Experiment 003B as a degeneracy audit of Experiment 003A outputs that
+  separates all-configuration effects from nondegenerate effects, measures
+  cross-model agreement, and identifies shared favorable Q-B-E regions.
 
 ## What has been tested
 
@@ -64,6 +67,9 @@ claim.
 - Recommended Experiment 003A runs are `--primary-only --resume` with 0.10 grid
   steps for an intermediate pass and 0.05 grid steps for a fuller sensitivity
   pass.
+- Experiment 003B remains representation-level only and does not evaluate
+  downstream tasks, generation quality, safety, jailbreak behavior,
+  prompt-injection behavior, or robustness to attacks.
 - Only input embeddings are analyzed; hidden-state layers are not implemented.
 - The prompt set is small and neutral, designed for a first controlled pass.
 

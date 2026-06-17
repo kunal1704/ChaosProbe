@@ -134,7 +134,18 @@ preregistered pass/fail criteria for each model and for cross-model agreement.
 Passing leads directly to manuscript preparation; failing ends further
 parameter-grid experimentation. It remains representation-level only.
 
-## 15. What is not implemented yet
+## 15. Experiment 004A random-control seed robustness
+
+`experiments/experiment_004a_random_seed_robustness.py` tests whether the
+focused TTSS mean-cosine effect remains stable across ten independently seeded
+random-trajectory controls. It reuses saved Experiment 003C ChaosProbe means and
+standard deviations, then recomputes only random-control TTSS mean-cosine values
+cached by seed, B, and epsilon. It has preregistered seed-level and aggregate
+success criteria. If it passes, the final independent CKA/effective-rank
+geometry audit is performed; if it fails, the central random-control claim is
+narrowed and no further geometry experiments are run.
+
+## 16. What is not implemented yet
 
 ChaosProbe currently does not implement plotting, additional transformer
 families, hidden-state extraction, downstream classifiers, LLM generation, prompt

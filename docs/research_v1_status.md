@@ -28,6 +28,9 @@ descriptor constructions when applied to frozen transformer input embeddings?
 - Experiment 003C as the final focused parameter-confirmation experiment. It
   tests only TTSS mean cosine similarity against the random-trajectory control
   on unseen interleaved Q-B-E values with preregistered pass/fail criteria.
+- Experiment 004A as the final random-baseline confirmation experiment. It tests
+  the confirmed TTSS effect across ten random-control seeds while reusing saved
+  ChaosProbe results and recomputing only random controls.
 
 ## What has been tested
 
@@ -75,6 +78,10 @@ claim.
   prompt-injection behavior, or robustness to attacks.
 - If Experiment 003C passes, the next step is manuscript preparation. If it
   fails, further parameter-grid experimentation should stop.
+- Experiment 004A has preregistered seed-level and aggregate success criteria.
+  If it passes, the final independent CKA/effective-rank geometry audit is
+  performed. If it fails, the central random-control claim is narrowed and no
+  further geometry experiments are run.
 - Only input embeddings are analyzed; hidden-state layers are not implemented.
 - The prompt set is small and neutral, designed for a first controlled pass.
 

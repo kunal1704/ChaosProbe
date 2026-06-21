@@ -1,8 +1,13 @@
 .vscode/
 __pycache__/
+**/__pycache__/
 *.pyc
 .pytest_cache/
+.codex_pytest_tmp/
+.codex_pytest_cache/
 .DS_Store
+outputs/
+!outputs/
 outputs/*
 !outputs/.gitkeep
 .env

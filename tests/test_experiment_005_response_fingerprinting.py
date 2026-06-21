@@ -1,6 +1,9 @@
+import json
+
 import numpy as np
 import pytest
 
+import experiments.experiment_005_response_fingerprinting as exp005
 from experiments.experiment_005_response_fingerprinting import (
     DEFAULT_CHANNELS,
     METRICS,
@@ -8,14 +11,19 @@ from experiments.experiment_005_response_fingerprinting import (
     audit_checkpoint_rows,
     bootstrap_summary,
     build_model_signatures,
+    build_run_signature,
     checkpoint_key,
     effective_rank_channel,
     evaluate_fingerprint_hypothesis,
     filter_special_tokens,
     fixed_grid,
+    index_rows_by_prompt_index,
     mutual_pair_recovery,
     nearest_neighbor_family_results,
+    prompt_metric_rows_for_channels,
+    sample_rows_by_prompt_index,
     signature_dimension_order,
+    validate_run_signature,
     within_between_similarity,
     zscore_signatures,
 )
@@ -67,6 +75,54 @@ def test_checkpoint_key_includes_model_q_b_epsilon_and_channel():
     key = checkpoint_key("gpt2", 0.060000000001, 0.16, 0.26, 3)
 
     assert key == ("gpt2", 0.06, 0.16, 0.26, 3)
+
+
+def test_resume_fails_if_existing_config_has_different_prompt_count(tmp_path):
+    current = example_run_signature()
+    existing = dict(current)
+    existing["prompt_count"] = current["prompt_count"] + 1
+    write_existing_config(tmp_path, existing)
+
+    with pytest.raises(ValueError, match="prompt_count"):
+        validate_run_signature(tmp_path, current, resume=True)
+
+
+def test_resume_fails_if_existing_config_has_different_model_list(tmp_path):
+    current = example_run_signature()
+    existing = dict(current)
+    existing["models"] = ["gpt2"]
+    write_existing_config(tmp_path, existing)
+
+    with pytest.raises(ValueError, match="models"):
+        validate_run_signature(tmp_path, current, resume=True)
+
+
+def test_resume_fails_if_existing_config_has_different_channels(tmp_path):
+    current = example_run_signature()
+    existing = dict(current)
+    existing["channels"] = [0]
+    write_existing_config(tmp_path, existing)
+
+    with pytest.raises(ValueError, match="channels"):
+        validate_run_signature(tmp_path, current, resume=True)
+
+
+def test_resume_fails_if_existing_config_has_different_exclude_special_tokens(tmp_path):
+    current = example_run_signature()
+    existing = dict(current)
+    existing["exclude_special_tokens"] = not current["exclude_special_tokens"]
+    write_existing_config(tmp_path, existing)
+
+    with pytest.raises(ValueError, match="exclude_special_tokens"):
+        validate_run_signature(tmp_path, current, resume=True)
+
+
+def test_no_resume_fails_if_checkpoint_file_already_exists(tmp_path):
+    current = example_run_signature()
+    (tmp_path / "per_configuration_checkpoint.json").write_text("[]", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="per_configuration_checkpoint.json already exists"):
+        validate_run_signature(tmp_path, current, resume=False)
 
 
 def test_checkpoint_resume_works_across_reordered_rows():
@@ -181,6 +237,26 @@ def test_bootstrap_aggregation_from_synthetic_rows():
     assert summary["fraction_both_expected_pairs_recovered_Pearson"] == 0.5
 
 
+def test_bootstrap_prompt_index_lookup_matches_naive_sampling():
+    rows = [
+        prompt_row(prompt_index=0, value=0.1),
+        prompt_row(prompt_index=1, value=0.2),
+    ]
+    sample = [1, 0, 1]
+    indexed = index_rows_by_prompt_index(rows)
+
+    optimized = sample_rows_by_prompt_index(indexed, sample)
+    naive = []
+    for draw_index, prompt_index in enumerate(sample):
+        for row in rows:
+            if row["prompt_index"] == prompt_index:
+                sampled = dict(row)
+                sampled["prompt_index"] = draw_index
+                naive.append(sampled)
+
+    assert optimized == naive
+
+
 def test_fingerprint_hypothesis_requires_every_criterion_to_pass():
     nearest = {
         "pearson": {
@@ -270,6 +346,60 @@ def test_aggregate_prompt_rows_summarizes_metrics():
 
     assert cosine["mean"] == pytest.approx(0.2)
     assert cosine["prompt_count"] == 2
+
+
+def test_descriptor_channel_helper_computes_descriptors_once_per_prompt(monkeypatch):
+    calls = {"count": 0}
+
+    def fake_compute_descriptors(values, trajectory, epsilon, threshold):
+        calls["count"] += 1
+        return np.stack(
+            [
+                values,
+                values + 0.1,
+                values + 0.2,
+                values + 0.3,
+            ],
+            axis=2,
+        )
+
+    monkeypatch.setattr(exp005, "compute_descriptors", fake_compute_descriptors)
+    matrices = [
+        np.asarray([[0.1, 0.2], [0.3, 0.4]], dtype=np.float64),
+        np.asarray([[0.2, 0.3], [0.4, 0.5]], dtype=np.float64),
+    ]
+
+    result = prompt_metric_rows_for_channels(
+        "gpt2",
+        {"q": 0.06, "b": 0.16, "epsilon": 0.06},
+        [0, 3],
+        matrices,
+        np.linspace(0.0, 1.0, 10),
+    )
+
+    assert calls["count"] == len(matrices)
+    assert sorted(result) == [0, 3]
+    assert len(result[0]["prompt_metrics"]) == len(matrices)
+    assert len(result[3]["prompt_metrics"]) == len(matrices)
+
+
+def example_run_signature():
+    return build_run_signature(
+        ["gpt2", "distilgpt2"],
+        prompt_count=4,
+        max_prompts=4,
+        grid_configurations=3,
+        max_configs=3,
+        channels=[0, 3],
+        exclude_special_tokens=True,
+    )
+
+
+def write_existing_config(path, run_signature):
+    (path / "config.json").write_text(
+        json.dumps({"run_signature": run_signature}),
+        encoding="utf-8",
+    )
 
 
 def checkpoint_row(q=0.06, mean_cosine=0.1):

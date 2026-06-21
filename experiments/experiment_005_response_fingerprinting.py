@@ -14,6 +14,7 @@ import json
 import math
 import os
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -90,6 +91,67 @@ def apply_limit(items: list[Any], limit: int, name: str) -> list[Any]:
     if limit == 0:
         return items
     return items[:limit]
+
+
+def build_run_signature(
+    models: list[str],
+    prompt_count: int,
+    max_prompts: int,
+    grid_configurations: int,
+    max_configs: int,
+    channels: list[int],
+    exclude_special_tokens: bool,
+) -> dict[str, Any]:
+    """Build the checkpoint-affecting run signature."""
+
+    return {
+        "experiment_id": "experiment_005_response_fingerprinting",
+        "models": list(models),
+        "prompt_count": int(prompt_count),
+        "max_prompts": int(max_prompts),
+        "grid_configurations": int(grid_configurations),
+        "max_configs": int(max_configs),
+        "channels": list(channels),
+        "metrics": list(METRICS),
+        "trajectory_len": int(TRAJECTORY_LEN),
+        "normalization": NORMALIZATION,
+        "exclude_special_tokens": bool(exclude_special_tokens),
+        "Q_VALUES": list(Q_VALUES),
+        "B_VALUES": list(B_VALUES),
+        "EPSILON_VALUES": list(EPSILON_VALUES),
+    }
+
+
+def validate_run_signature(
+    output_dir: Path,
+    current_signature: dict[str, Any],
+    resume: bool,
+) -> None:
+    """Prevent accidental mixing of smoke/full checkpoints."""
+
+    config_path = output_dir / "config.json"
+    checkpoint_path = output_dir / "per_configuration_checkpoint.json"
+    if resume and config_path.exists():
+        with config_path.open("r", encoding="utf-8") as handle:
+            existing_config = json.load(handle)
+        existing_signature = existing_config.get("run_signature", existing_config)
+        mismatches = []
+        for field, current_value in current_signature.items():
+            existing_value = existing_signature.get(field)
+            if existing_value != current_value:
+                mismatches.append(
+                    f"{field}: existing={existing_value!r}, current={current_value!r}"
+                )
+        if mismatches:
+            raise ValueError(
+                "Existing output directory has incompatible run signature: "
+                + "; ".join(mismatches)
+            )
+    if not resume and checkpoint_path.exists():
+        raise ValueError(
+            "per_configuration_checkpoint.json already exists. "
+            "Delete the output directory, use a new output directory, or rerun with --resume."
+        )
 
 
 def checkpoint_key(
@@ -215,36 +277,63 @@ def effective_rank_channel(matrix: np.ndarray) -> tuple[float, bool]:
     return normalized_rank, False
 
 
-def prompt_metric_rows_for_channel(
+def descriptor_channel_metric_row(
     model: str,
     config: dict[str, float],
     channel: int,
+    prompt_index: int,
+    normalized: np.ndarray,
+    descriptors: np.ndarray,
+) -> tuple[dict[str, Any], bool]:
+    """Compute all Experiment 005 metrics for one descriptor channel."""
+
+    descriptor_channel = channel_view(descriptors, channel)
+    effective_rank, collapsed = effective_rank_channel(descriptor_channel)
+    return (
+        {
+            "model": model,
+            "prompt_index": int(prompt_index),
+            "q": float(config["q"]),
+            "b": float(config["b"]),
+            "epsilon": float(config["epsilon"]),
+            "channel": int(channel),
+            "mean_cosine_similarity": mean_cosine_similarity(normalized, descriptor_channel),
+            "linear_cka": linear_cka(normalized, descriptor_channel),
+            "anisotropy_channel": anisotropy(descriptor_channel),
+            "effective_rank_channel": effective_rank,
+            "collapsed": bool(collapsed),
+        },
+        collapsed,
+    )
+
+
+def prompt_metric_rows_for_channels(
+    model: str,
+    config: dict[str, float],
+    channels: list[int],
     normalized_matrices: list[np.ndarray],
     trajectory: np.ndarray,
-) -> tuple[list[dict[str, Any]], int]:
-    rows = []
-    collapsed_count = 0
+) -> dict[int, dict[str, Any]]:
+    """Compute prompt metrics for multiple channels with one descriptor call per prompt."""
+
+    channel_results = {
+        int(channel): {"prompt_metrics": [], "collapsed_prompt_cases": 0}
+        for channel in channels
+    }
     for prompt_index, normalized in enumerate(normalized_matrices):
         descriptors = compute_descriptors(normalized, trajectory, config["epsilon"], config["b"])
-        descriptor_channel = channel_view(descriptors, channel)
-        effective_rank, collapsed = effective_rank_channel(descriptor_channel)
-        collapsed_count += int(collapsed)
-        rows.append(
-            {
-                "model": model,
-                "prompt_index": int(prompt_index),
-                "q": float(config["q"]),
-                "b": float(config["b"]),
-                "epsilon": float(config["epsilon"]),
-                "channel": int(channel),
-                "mean_cosine_similarity": mean_cosine_similarity(normalized, descriptor_channel),
-                "linear_cka": linear_cka(normalized, descriptor_channel),
-                "anisotropy_channel": anisotropy(descriptor_channel),
-                "effective_rank_channel": effective_rank,
-                "collapsed": bool(collapsed),
-            }
-        )
-    return rows, collapsed_count
+        for channel in channels:
+            row, collapsed = descriptor_channel_metric_row(
+                model,
+                config,
+                int(channel),
+                prompt_index,
+                normalized,
+                descriptors,
+            )
+            channel_results[int(channel)]["prompt_metrics"].append(row)
+            channel_results[int(channel)]["collapsed_prompt_cases"] += int(collapsed)
+    return channel_results
 
 
 def aggregate_prompt_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -566,17 +655,12 @@ def bootstrap_family_stability(
     prompt_indices = sorted({int(row["prompt_index"]) for row in prompt_rows})
     if not prompt_indices or iterations == 0:
         return bootstrap_summary([])
+    rows_by_prompt_index = index_rows_by_prompt_index(prompt_rows)
     rng = np.random.default_rng(seed)
     iteration_rows = []
     for _ in range(iterations):
         sample = rng.choice(prompt_indices, size=len(prompt_indices), replace=True).tolist()
-        sampled_rows = []
-        for draw_index, prompt_index in enumerate(sample):
-            for row in prompt_rows:
-                if int(row["prompt_index"]) == int(prompt_index):
-                    sampled = dict(row)
-                    sampled["prompt_index"] = draw_index
-                    sampled_rows.append(sampled)
+        sampled_rows = sample_rows_by_prompt_index(rows_by_prompt_index, sample)
         aggregates = aggregate_prompt_rows(sampled_rows)
         signatures = build_model_signatures(aggregates, models, grid, channels)
         matrices = build_similarity_matrices(signatures)["combined"]["matrices"]
@@ -595,6 +679,30 @@ def bootstrap_family_stability(
             }
         )
     return bootstrap_summary(iteration_rows)
+
+
+def index_rows_by_prompt_index(prompt_rows: list[dict[str, Any]]) -> dict[int, list[dict[str, Any]]]:
+    """Group prompt-metric rows once so bootstrap draws use direct lookup."""
+
+    rows_by_prompt_index: dict[int, list[dict[str, Any]]] = {}
+    for row in prompt_rows:
+        rows_by_prompt_index.setdefault(int(row["prompt_index"]), []).append(row)
+    return rows_by_prompt_index
+
+
+def sample_rows_by_prompt_index(
+    rows_by_prompt_index: dict[int, list[dict[str, Any]]],
+    sampled_prompt_indices: list[int],
+) -> list[dict[str, Any]]:
+    """Return bootstrap-sampled rows while renumbering prompt indices per draw."""
+
+    sampled_rows = []
+    for draw_index, prompt_index in enumerate(sampled_prompt_indices):
+        for row in rows_by_prompt_index[int(prompt_index)]:
+            sampled = dict(row)
+            sampled["prompt_index"] = draw_index
+            sampled_rows.append(sampled)
+    return sampled_rows
 
 
 def bootstrap_summary(iteration_rows: list[dict[str, bool]]) -> dict[str, Any]:
@@ -673,8 +781,45 @@ def criterion(name: str, required: Any, observed: Any, passed: bool) -> dict[str
     return {"criterion": name, "required_threshold": required, "observed_value": observed, "passed": bool(passed)}
 
 
+def format_duration(seconds: float) -> str:
+    seconds = max(0.0, float(seconds))
+    minutes, remaining_seconds = divmod(int(seconds), 60)
+    hours, minutes = divmod(minutes, 60)
+    if hours:
+        return f"{hours}h {minutes}m {remaining_seconds}s"
+    if minutes:
+        return f"{minutes}m {remaining_seconds}s"
+    return f"{remaining_seconds}s"
+
+
+def progress_message(
+    model_index: int,
+    model_count: int,
+    model: str,
+    config_index: int,
+    config_count: int,
+    channel_count: int,
+    completed_keys: int,
+    expected_keys: int,
+    start_time: float,
+) -> str:
+    elapsed = time.perf_counter() - start_time
+    remaining = 0.0
+    if completed_keys:
+        remaining = (elapsed / completed_keys) * max(0, expected_keys - completed_keys)
+    return (
+        f"model {model_index}/{model_count} {model}; "
+        f"configuration {config_index}/{config_count}; "
+        f"channels per config={channel_count}; "
+        f"completed keys {completed_keys}/{expected_keys}; "
+        f"elapsed={format_duration(elapsed)}; eta={format_duration(remaining)}"
+    )
+
+
 def run_model(
     model: str,
+    model_index: int,
+    model_count: int,
     prompts: list[dict[str, Any]],
     grid: list[dict[str, float]],
     channels: list[int],
@@ -683,37 +828,61 @@ def run_model(
     output_dir: Path,
     exclude_special_tokens: bool,
     strict: bool,
+    start_time: float,
 ) -> list[dict[str, Any]]:
     completed = {row_checkpoint_key(row) for row in checkpoint_rows}
     texts = [prompt["text"] for prompt in prompts]
     embeddings = get_token_embeddings(texts, model_name=model, layer="input", device="cpu")
     normalized_matrices, _ = prepare_normalized_matrices(embeddings["items"], exclude_special_tokens)
     trajectory_cache: dict[tuple[float, float], np.ndarray] = {}
-    for config in grid:
+    for config_index, config in enumerate(grid, start=1):
         trajectory_key = (config["q"], config["b"])
         if trajectory_key not in trajectory_cache:
             trajectory_cache[trajectory_key] = generate_skew_tent_trajectory(config["q"], config["b"], TRAJECTORY_LEN)
         trajectory = trajectory_cache[trajectory_key]
-        for channel in channels:
+        missing_channels = [
+            int(channel) for channel in channels
+            if checkpoint_key(model, config["q"], config["b"], config["epsilon"], int(channel)) not in completed
+        ]
+        if not missing_channels:
+            continue
+        channel_results = prompt_metric_rows_for_channels(
+            model,
+            config,
+            missing_channels,
+            normalized_matrices,
+            trajectory,
+        )
+        for channel in missing_channels:
             key = checkpoint_key(model, config["q"], config["b"], config["epsilon"], channel)
-            if key in completed:
-                continue
-            prompt_rows, collapsed_count = prompt_metric_rows_for_channel(model, config, channel, normalized_matrices, trajectory)
+            result = channel_results[int(channel)]
             row = {
                 "model": model,
                 "q": float(config["q"]),
                 "b": float(config["b"]),
                 "epsilon": float(config["epsilon"]),
                 "channel": int(channel),
-                "prompt_metrics": prompt_rows,
-                "collapsed_prompt_cases": int(collapsed_count),
+                "prompt_metrics": result["prompt_metrics"],
+                "collapsed_prompt_cases": int(result["collapsed_prompt_cases"]),
             }
             checkpoint_rows = replace_checkpoint_row(checkpoint_rows, row)
             checkpoint_rows, audit = audit_checkpoint_rows(checkpoint_rows, expected_keys, strict=strict)
             atomic_write_json(output_dir / "per_configuration_checkpoint.json", checkpoint_rows)
             atomic_write_json(output_dir / "checkpoint_audit.json", audit)
             completed.add(key)
-            print(f"model={model}; q={config['q']}; b={config['b']}; epsilon={config['epsilon']}; channel={channel}")
+            print(
+                progress_message(
+                    model_index,
+                    model_count,
+                    model,
+                    config_index,
+                    len(grid),
+                    len(channels),
+                    len(completed),
+                    len(expected_keys),
+                    start_time,
+                )
+            )
     del embeddings
     gc.collect()
     return checkpoint_rows
@@ -784,6 +953,16 @@ def main() -> None:
 
     families = {model: MODEL_FAMILIES[model] for model in args.models}
     expected_keys = expected_checkpoint_keys(args.models, grid, channels)
+    run_signature = build_run_signature(
+        args.models,
+        len(prompts),
+        args.max_prompts,
+        len(grid),
+        args.max_configs,
+        channels,
+        bool(args.exclude_special_tokens),
+    )
+    validate_run_signature(args.output_dir, run_signature, args.resume)
     if args.resume:
         checkpoint_rows, audit = load_checkpoint(args.output_dir / "per_configuration_checkpoint.json", expected_keys, args.strict_checkpoint_validation)
     else:
@@ -804,13 +983,20 @@ def main() -> None:
         "normalization": NORMALIZATION,
         "exclude_special_tokens": bool(args.exclude_special_tokens),
         "bootstrap_iterations": args.bootstrap_iterations,
+        "run_signature": run_signature,
+        "Q_VALUES": list(Q_VALUES),
+        "B_VALUES": list(B_VALUES),
+        "EPSILON_VALUES": list(EPSILON_VALUES),
         "caveat": CAVEAT,
     }
     atomic_write_json(args.output_dir / "config.json", config)
 
-    for model in args.models:
+    start_time = time.perf_counter()
+    for model_index, model in enumerate(args.models, start=1):
         checkpoint_rows = run_model(
             model,
+            model_index,
+            len(args.models),
             prompts,
             grid,
             channels,
@@ -819,6 +1005,7 @@ def main() -> None:
             args.output_dir,
             args.exclude_special_tokens,
             args.strict_checkpoint_validation,
+            start_time,
         )
 
     checkpoint_rows, audit = audit_checkpoint_rows(checkpoint_rows, expected_keys, strict=args.strict_checkpoint_validation)

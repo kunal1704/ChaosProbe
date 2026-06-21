@@ -21,7 +21,7 @@ def test_empty_or_whitespace_string_raises_value_error(texts):
 
 def test_unsupported_model_name_raises_value_error():
     with pytest.raises(ValueError):
-        get_token_embeddings(["hello"], model_name="bert-base-uncased")
+        get_token_embeddings(["hello"], model_name="not-a-supported-model")
 
 
 def test_unsupported_layer_raises_value_error():

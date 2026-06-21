@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 
 
-SUPPORTED_MODELS = {"gpt2", "distilgpt2"}
+SUPPORTED_MODELS = {"gpt2", "distilgpt2", "bert-base-uncased", "roberta-base"}
 SUPPORTED_LAYERS = {"input"}
 SUPPORTED_DEVICES = {"cpu", "cuda"}
 
@@ -59,18 +59,24 @@ def get_token_embeddings(
 
     items = []
     for text in texts:
-        encoded = tokenizer(text, return_tensors="pt")
+        encoded = tokenizer(text, return_tensors="pt", return_special_tokens_mask=True)
         input_ids = encoded["input_ids"].to(torch_device)
+        special_tokens_mask = encoded.get("special_tokens_mask")
 
         # Only the embedding lookup is used; no forward pass or generation.
         with torch.no_grad():
             embeddings = embedding_layer(input_ids)
 
         tokens = tokenizer.convert_ids_to_tokens(input_ids[0].tolist())
+        if special_tokens_mask is not None:
+            mask = special_tokens_mask.squeeze(0).detach().cpu().numpy().astype(bool).tolist()
+        else:
+            mask = [False] * len(tokens)
         items.append(
             {
                 "text": text,
                 "tokens": tokens,
+                "special_tokens_mask": mask,
                 "embedding": embeddings.squeeze(0).detach().cpu().numpy().astype(
                     np.float64,
                     copy=False,

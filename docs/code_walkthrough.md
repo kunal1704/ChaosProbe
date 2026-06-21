@@ -145,7 +145,18 @@ success criteria. If it passes, the final independent CKA/effective-rank
 geometry audit is performed; if it fails, the central random-control claim is
 narrowed and no further geometry experiments are run.
 
-## 16. What is not implemented yet
+## 16. Experiment 005 response-surface fingerprinting
+
+`experiments/experiment_005_response_fingerprinting.py` implements the pivot
+after Experiment 004A: chaos-vs-random directional dominance is not treated as
+the core claim. Instead, Experiment 005 asks whether deterministic Q-B-E
+response surfaces behave as model-family fingerprints for frozen input
+embeddings. It compares GPT-2/DistilGPT2 against BERT/RoBERTa families using
+channels 0 and 3, representation metrics, model signature vectors, nearest
+neighbors, and bootstrap family-stability checks. Current claims remain
+representation-level only.
+
+## 17. What is not implemented yet
 
 ChaosProbe currently does not implement plotting, additional transformer
 families, hidden-state extraction, downstream classifiers, LLM generation, prompt

@@ -135,3 +135,60 @@ conda run -n ChaosProbe python -m pytest tests --basetemp .codex_pytest_tmp -o c
 - [x] claims aligned with evidence
 - [ ] no old random-control dominance language remains
 
+## Cleanup performed
+
+Tags created locally:
+
+- `exp005-response-fingerprinting-passed` at paper branch commit `696a6b4fa78d964683ae1992ebe561b0d334d197`
+- `exp004a-seed-robustness-failed` at local branch `feature/experiment-004a-random-seed-robustness` commit `4c901955af95c007aa2c663c2277b5364c853031`
+
+Files/directories removed:
+
+- `chaosprobe/__pycache__/`
+- `experiments/__pycache__/`
+- `tests/__pycache__/`
+- `.codex_pytest_cache/`
+- `.codex_pytest_tmp/`
+- `outputs/experiment_005_response_fingerprinting_smoke/`
+- `outputs/experiment_005_response_fingerprinting_smoke_v2/`
+- `outputs/experiment_001/`
+- `outputs/experiment_001_stats/`
+- `outputs/experiment_002_prompt_utility/`
+- `outputs/experiment_003a_dense_qbe_geometry_sensitivity/`
+- `outputs/experiment_003b_regime_mapping/`
+- `outputs/experiment_003c_confirmatory_full_80prompts/`
+- `outputs/experiment_004a_random_seed_robustness_full_80prompts/`
+
+Files moved to archive:
+
+- None. Historical experiment scripts were left in place because the current test suite imports them by path; moving them would require broader test rewrites and would be less safe for this cleanup pass.
+
+Files/directories intentionally retained:
+
+- `outputs/experiment_005_response_fingerprinting_full_v1/`
+- `outputs/experiment_005_response_fingerprinting_analysis/`
+- `experiments/experiment_005_response_fingerprinting.py`
+- `experiments/analyze_experiment_005_response_fingerprinting.py`
+- `experiments/prompts_001.json`
+- core `chaosprobe/` modules
+- current `tests/`
+- `README.md`
+- `docs/paper_v1_release_audit.md`
+- `docs/code_walkthrough.md`
+- `docs/research_v1_status.md`
+- `scripts/reproduce_experiment_005.ps1`
+
+Branches intentionally not deleted:
+
+- `feature/experiment-005-response-fingerprinting`
+- `feature/experiment-004a-random-seed-robustness`
+- `feature/experiment-002-prompt-utility`
+- `main`
+- remote branches
+
+## Remaining cleanup deferred
+
+- `exp003c-focused-confirmation-passed` was not created because no exact local Experiment 003C branch/commit was available.
+- `exp001-descriptor-baselines` was not created because no exact local Experiment 001 descriptor-baseline branch/commit was available.
+- Historical experiment scripts remain in `experiments/` because tests currently depend on their paths.
+- Some generated pytest directories may be recreated by validation commands and can be removed again after test runs if desired.

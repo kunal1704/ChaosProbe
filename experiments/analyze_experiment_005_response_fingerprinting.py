@@ -1,8 +1,10 @@
 """Generate paper-ready Experiment 005 reporting artifacts.
 
-This script is intentionally reporting-only. It reads existing Experiment 005
-outputs, writes compact tables/text, and renders publication-oriented figures
-without rerunning model embedding extraction or changing any statistical result.
+This script is intentionally reporting-only for the paper branch. It reads
+existing Experiment 005 outputs, writes compact tables/text, and renders figures
+without rerunning embedding extraction or changing any result. The generated
+materials report representation-level fingerprinting, not downstream,
+generation, safety, jailbreak, prompt-injection, or robustness claims.
 """
 
 from __future__ import annotations

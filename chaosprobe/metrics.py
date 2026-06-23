@@ -1,8 +1,9 @@
 """Representation metrics for ChaosProbe descriptor analysis.
 
 Metrics in this module compare ``T x D`` matrices, usually a normalized
-embedding matrix against one descriptor channel. Outputs are plain Python floats
-so experiment scripts can write JSON without custom encoders.
+embedding matrix against one descriptor channel. The paper uses these metrics to
+summarize response-surface geometry; they are not downstream task, generation,
+safety, jailbreak, prompt-injection, or robustness evaluations.
 """
 
 from __future__ import annotations

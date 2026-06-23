@@ -1,9 +1,9 @@
 """Trajectory construction and normalization utilities for ChaosProbe.
 
-This module is the bridge between transformer embedding matrices and the
-trajectory-descriptor layer. It normalizes token-by-dimension embedding matrices
-into the unit interval and generates the deterministic skew-tent trajectory used
-as the reference path for descriptor extraction.
+This module normalizes token-by-dimension embedding matrices and generates the
+deterministic skew-tent trajectories used by the paper's Q-B-E response-surface
+analysis. It supports representation-level fingerprinting only; by itself it
+does not establish downstream, generation, safety, or robustness claims.
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 """Trajectory-derived descriptor extraction for ChaosProbe.
 
-The central object produced here is the descriptor tensor with shape
-``T x D x 4``. Channels are kept separate: TTSS, energy, time-to-match, and
-entropy. The module deliberately does not compress descriptor channels back into
-the original embedding dimension.
+The paper studies the descriptor tensor with shape ``T x D x 4``. Channels are
+kept separate as TTSS, energy, time-to-match, and entropy rather than compressed
+back to the embedding dimension. These descriptors support representation-level
+analysis only and do not imply improved model behavior or safety.
 """
 
 from __future__ import annotations

@@ -1,9 +1,11 @@
 """Experiment 005: deterministic chaotic response-surface fingerprinting.
 
-Experiment 004A moved ChaosProbe away from a chaos-vs-random dominance claim.
-This experiment treats deterministic Q-B-E response surfaces as representation
-fingerprints for frozen input embeddings and evaluates whether broad model
-families are reflected in those signatures.
+This paper experiment treats deterministic Q-B-E response surfaces as
+representation-level fingerprints for frozen input embeddings and evaluates
+whether broad model families are reflected in those signatures. Experiment 004A
+moved ChaosProbe away from a chaos-vs-random dominance claim; this script also
+does not evaluate generation, downstream performance, safety, jailbreaks,
+prompt injection, or robustness to attacks.
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
 """Frozen HuggingFace input embedding extraction for ChaosProbe.
 
-ChaosProbe studies representation geometry rather than language generation.
-This module loads supported transformer models, tokenizes supplied texts, and
-returns token-level input embedding matrices. It does not request logits,
-hidden states, generated text, or task-specific predictions.
+The paper analyzes token-level input embeddings from frozen transformer models.
+This module loads supported models, tokenizes supplied texts, and returns input
+embedding matrices only. It does not request logits, hidden states, generated
+text, safety behavior, or task-specific predictions.
 """
 
 from __future__ import annotations

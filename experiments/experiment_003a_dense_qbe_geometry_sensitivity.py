@@ -60,7 +60,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--normalization",
         default="global",
-        choices=["global", "token", "dimension"],
+        choices=["global"],
+        help="Fixed global min-max normalization over each prompt embedding matrix.",
     )
     parser.add_argument("--max-prompts", type=int, default=0)
     parser.add_argument("--max-configs", type=int, default=0)
@@ -717,7 +718,7 @@ def run_model(
         device="cpu",
     )
     normalized_matrices = [
-        normalize_to_unit_interval(item["embedding"], mode=args.normalization)
+        normalize_to_unit_interval(item["embedding"])
         for item in embeddings["items"]
     ]
 

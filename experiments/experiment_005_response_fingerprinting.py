@@ -242,7 +242,7 @@ def prepare_normalized_matrices(
             item.get("special_tokens_mask"),
             exclude_special_tokens,
         )
-        normalized = normalize_to_unit_interval(filtered_embedding, mode=NORMALIZATION)
+        normalized = normalize_to_unit_interval(filtered_embedding)
         matrices.append(normalized)
         metadata.append(
             {

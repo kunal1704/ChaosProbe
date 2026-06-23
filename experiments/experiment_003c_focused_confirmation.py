@@ -613,7 +613,7 @@ def run_model(
         device=DEVICE,
     )
     normalized_matrices = [
-        normalize_to_unit_interval(item["embedding"], mode=NORMALIZATION)
+        normalize_to_unit_interval(item["embedding"])
         for item in embeddings["items"]
     ]
     rng = np.random.default_rng(SEED)

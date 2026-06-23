@@ -40,37 +40,32 @@ def test_invalid_trajectory_parameters_raise_value_error(
 def test_global_normalization():
     values = np.array([[1.0, 2.0], [3.0, 5.0]])
 
-    normalized = normalize_to_unit_interval(values, mode="global")
+    normalized = normalize_to_unit_interval(values)
 
     expected = np.array([[0.0, 0.25], [0.5, 1.0]])
     np.testing.assert_allclose(normalized, expected)
     assert normalized.dtype == np.float64
+    assert np.min(normalized) >= 0.0
+    assert np.max(normalized) <= 1.0
 
 
-def test_token_normalization_handles_constant_rows():
-    values = np.array([[2.0, 2.0], [1.0, 3.0]])
+def test_constant_matrix_normalization_maps_to_zeros():
+    values = np.full((2, 3), 2.0)
 
-    normalized = normalize_to_unit_interval(values, mode="token")
+    normalized = normalize_to_unit_interval(values)
 
-    expected = np.array([[0.0, 0.0], [0.0, 1.0]])
-    np.testing.assert_allclose(normalized, expected)
-
-
-def test_dimension_normalization_handles_constant_columns():
-    values = np.array([[2.0, 1.0], [2.0, 3.0]])
-
-    normalized = normalize_to_unit_interval(values, mode="dimension")
-
-    expected = np.array([[0.0, 0.0], [0.0, 1.0]])
-    np.testing.assert_allclose(normalized, expected)
+    np.testing.assert_allclose(normalized, np.zeros_like(values, dtype=np.float64))
+    assert normalized.dtype == np.float64
 
 
 def test_normalization_rejects_invalid_inputs():
     with pytest.raises(ValueError):
         normalize_to_unit_interval(np.array([1.0, 2.0]))
 
-    with pytest.raises(ValueError):
-        normalize_to_unit_interval(np.array([[1.0, 2.0]]), mode="sample")
+
+def test_normalization_mode_argument_is_not_supported():
+    with pytest.raises(TypeError):
+        normalize_to_unit_interval(np.array([[1.0, 2.0]]), mode="global")
 
 
 @pytest.mark.parametrize(

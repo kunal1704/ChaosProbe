@@ -59,7 +59,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--normalization",
         default="global",
-        choices=["global", "token", "dimension"],
+        choices=["global"],
+        help="Fixed global min-max normalization over each prompt embedding matrix.",
     )
     parser.add_argument("--noise-scale", type=float, default=0.01)
     parser.add_argument("--seed", type=int, default=42)
@@ -154,7 +155,7 @@ def run_model(
     sample_tokens: list[dict[str, Any]] = []
 
     for prompt, item in zip(prompts, embedding_result["items"]):
-        normalized = normalize_to_unit_interval(item["embedding"], mode=args.normalization)
+        normalized = normalize_to_unit_interval(item["embedding"])
         descriptors_by_method = compute_all_descriptors(
             normalized,
             trajectory,

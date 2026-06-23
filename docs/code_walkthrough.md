@@ -26,9 +26,10 @@ for each prompt has shape `T x D` with dtype `float64`.
 ## 4. Normalization
 
 `normalize_to_unit_interval()` in `chaosprobe/trajectory.py` maps each embedding
-matrix into `[0, 1]`. The current modes are global matrix scaling, per-token row
-scaling, and per-dimension column scaling. Constant groups map to zeros so the
-downstream descriptor extraction stays finite.
+matrix into `[0, 1]`. Global min-max normalization is applied to each
+prompt-level token-by-dimension input embedding matrix before Q-B-E descriptor
+extraction. Constant matrices map to zeros so downstream descriptor extraction
+stays finite.
 
 ## 5. Chaotic trajectory generation
 

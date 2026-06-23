@@ -694,7 +694,7 @@ def run_model_random_controls(
         device="cpu",
     )
     normalized_matrices = [
-        normalize_to_unit_interval(item["embedding"], mode=NORMALIZATION)
+        normalize_to_unit_interval(item["embedding"])
         for item in embeddings["items"]
     ]
     control_pairs = sorted({(key[2], key[3]) for key in expected_keys if key[0] == model})
